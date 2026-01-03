@@ -7,42 +7,95 @@
  */
 
 // ------------------------Google App Menu-----------------------------------
-const iconContainer = document.getElementById("iconContainer");
-const googleAppsCont = document.getElementById("googleAppsCont");
-
-// Toggle menu and tooltip visibility
-googleAppsCont.addEventListener("click", function (event) {
-    const isMenuVisible = iconContainer.style.display === "grid";
-
-    // Toggle menu visibility
-    iconContainer.style.display = isMenuVisible ? "none" : "grid";
-
-    // Add or remove the class to hide the tooltip
-    if (!isMenuVisible) {
-        googleAppsCont.classList.add("menu-open"); // Hide tooltip
-    } else {
-        googleAppsCont.classList.remove("menu-open"); // Restore tooltip
-    }
-
-    event.stopPropagation();
-});
-
-// Close menu when clicking outside
-document.addEventListener("click", function (event) {
-    const isClickInside =
-        iconContainer.contains(event.target) || googleAppsCont.contains(event.target);
-
-    if (!isClickInside && iconContainer.style.display === "grid") {
-        iconContainer.style.display = "none"; // Hide menu
-        googleAppsCont.classList.remove("menu-open"); // Restore tooltip
-    }
-});
-// ------------------------End of Google App Menu Setup-----------------------------------
-
-// Save and load toggle state
 document.addEventListener("DOMContentLoaded", function () {
+    const iconContainer = document.getElementById("iconContainer");
     const googleAppsCont = document.getElementById("googleAppsCont");
     const googleAppsCheckbox = document.getElementById("googleAppsCheckbox");
+
+    let dragSrcEl = null;
+
+    googleAppsCont.addEventListener("click", function (event) {
+        const isMenuVisible = iconContainer.style.display === "grid";
+        iconContainer.style.display = isMenuVisible ? "none" : "grid";
+
+        if (!isMenuVisible) {
+            googleAppsCont.classList.add("menu-open");
+            enableDragAndDrop();
+        } else {
+            googleAppsCont.classList.remove("menu-open");
+        }
+
+        event.stopPropagation();
+    });
+
+    document.addEventListener("click", function (event) {
+        if (event.target.closest(".icon-item")) return;
+
+        const isClickInside =
+            iconContainer.contains(event.target) || googleAppsCont.contains(event.target);
+
+        if (!isClickInside && iconContainer.style.display === "grid") {
+            iconContainer.style.display = "none";
+            googleAppsCont.classList.remove("menu-open");
+        }
+    });
+
+    function handleDragStart(e) {
+        dragSrcEl = this;
+        e.dataTransfer.effectAllowed = "move";
+    }
+
+    function handleDragOver(e) {
+        e.preventDefault();
+        return false;
+    }
+
+    function handleDrop(e) {
+        e.preventDefault();
+        e.stopPropagation();
+
+        if (dragSrcEl === this) return;
+
+        const children = [...iconContainer.children];
+        const srcIndex = children.indexOf(dragSrcEl);
+        const targetIndex = children.indexOf(this);
+
+        if (srcIndex < targetIndex) {
+            iconContainer.insertBefore(dragSrcEl, this.nextSibling);
+        } else {
+            iconContainer.insertBefore(dragSrcEl, this);
+        }
+
+        saveOrder();
+    }
+
+    function enableDragAndDrop() {
+        const items = iconContainer.querySelectorAll(".icon-item");
+        items.forEach(item => {
+            item.draggable = true;
+            item.addEventListener("dragstart", handleDragStart);
+            item.addEventListener("dragover", handleDragOver);
+            item.addEventListener("drop", handleDrop);
+        });
+    }
+
+    function saveOrder() {
+        const order = Array.from(
+            iconContainer.querySelectorAll(".icon-item")
+        ).map(item => item.outerHTML);
+
+        chrome.storage.local.set({ googleAppsOrder: order });
+    }
+
+    chrome.storage.local.get(["googleAppsOrder"], (result) => {
+        if (result.googleAppsOrder) {
+            iconContainer.innerHTML = "";
+            result.googleAppsOrder.forEach(html => {
+                iconContainer.insertAdjacentHTML("beforeend", html);
+            });
+        }
+        enableDragAndDrop();
+    });
 
     googleAppsCheckbox.addEventListener("change", function () {
         saveCheckboxState("googleAppsCheckboxState", googleAppsCheckbox);
@@ -54,6 +107,7 @@ document.addEventListener("DOMContentLoaded", function () {
             saveDisplayStatus("googleAppsDisplayStatus", "none");
         }
     });
+
     loadCheckboxState("googleAppsCheckboxState", googleAppsCheckbox);
     loadDisplayStatus("googleAppsDisplayStatus", googleAppsCont);
 });
